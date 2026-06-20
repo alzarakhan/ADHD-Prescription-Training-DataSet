@@ -104,10 +104,21 @@ LAST_NAMES = [
 ]
 
 
-def _build_unique_names(n):
-    combos = [f"{f} {l}" for f in FIRST_NAMES for l in LAST_NAMES]
-    random.shuffle(combos)
-    return combos[:n]
+def _build_names(n):
+    """Realistic names via Faker (seeded). Falls back to local pools if Faker
+    is unavailable. At large N names may repeat, as in a real population;
+    patient_id stays the unique key."""
+    try:
+        from faker import Faker
+        Faker.seed(SEED)
+        fake = Faker()
+        return [f"{fake.first_name()} {fake.last_name()}" for _ in range(n)]
+    except ImportError:
+        combos = [f"{f} {l}" for f in FIRST_NAMES for l in LAST_NAMES]
+        if n <= len(combos):
+            random.shuffle(combos)
+            return combos[:n]
+        return [f"{random.choice(FIRST_NAMES)} {random.choice(LAST_NAMES)}" for _ in range(n)]
 
 
 def _age_band(age):
@@ -445,12 +456,11 @@ def _flatten(p, label):
     return row
 
 
-def main():
-    names = _build_unique_names(N_PATIENTS)
-    patients = [generate_patient(i + 1, names[i]) for i in range(N_PATIENTS)]
+def main(n_patients=N_PATIENTS, out_path="/mnt/user-data/outputs/adhd_training_data.csv"):
+    names = _build_names(n_patients)
+    patients = [generate_patient(i + 1, names[i]) for i in range(n_patients)]
     rows = [_flatten(p, label_for(p)) for p in patients]
 
-    out_path = "/mnt/user-data/outputs/adhd_training_data.csv"
     with open(out_path, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
@@ -467,4 +477,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    n = int(sys.argv[1]) if len(sys.argv) > 1 else N_PATIENTS
+    path = sys.argv[2] if len(sys.argv) > 2 else "/mnt/user-data/outputs/adhd_training_data.csv"
+    main(n, path)
